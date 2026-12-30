@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Ember Pocket</title>
+  <defs>
+    <radialGradient id="night" cx=".49" cy=".35" r=".78">
+      <stop stop-color="#402422"/>
+      <stop offset=".55" stop-color="#1e1719"/>
+      <stop offset="1" stop-color="#080a0f"/>
+    </radialGradient>
+    <linearGradient id="copper" gradientTransform="rotate(52 .5 .5)">
+      <stop stop-color="#ffe2aa"/>
+      <stop offset=".48" stop-color="#ff9e52"/>
+      <stop offset=".84" stop-color="#d35d26"/>
+      <stop offset="1" stop-color="#ffb765"/>
+    </linearGradient>
+    <linearGradient id="fire" x1=".7" y1="0" x2=".4" y2="1">
+      <stop stop-color="#ffe5a0"/>
+      <stop offset=".38" stop-color="#ff9d3d"/>
+      <stop offset="1" stop-color="#ed4329"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#night)" d="M0 0h512v512H0z"/>
+  <path fill="none" stroke="url(#copper)" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"
+    d="M170 178h-50v159q0 30 28 47l108 60 108-60q28-17 28-47V178h-32"/>
+  <path fill="url(#fire)" d="M277 57c23 67-18 97 7 133 12 17 24 16 33-2 14 26 19 41 19 63 0 56-34 90-81 90-53 0-86-37-86-86 0-76 84-108 108-198Z"/>
+  <path fill="#ffdf84" d="M254 221c-7 31-38 41-38 77 0 23 16 43 39 43 24 0 42-16 42-41 0-29-34-45-43-79Z"/>
+</svg>
