@@ -249,7 +249,7 @@ test("货架封面、启动图和主题目录一一对应，所有核心贴图�
   for (const id of ids) {
     const poster = readFileSync(new URL("tools/poster-" + id + ".webp", root));
     assert.ok(css.includes("data:image/webp;base64," + poster.toString("base64")), id);
-    const extra = id === "lucy" ? ["neb", "stars", "cig-p", "neck", "foot", "logo", "tape"] : ["zip-c", "zip-d"];
+    const extra = id === "lucy" ? ["neb", "stars", "cig-p", "neck", "foot", "logo", "tape", "tape-red", "tape-violet", "tape-gold", "tape-deep"] : ["zip-c", "zip-d"];
     for (const n of [...core, ...extra]) {
       const path = "assets/" + id + "/" + n + ".webp";
       const bytes = readFileSync(new URL(path, root));

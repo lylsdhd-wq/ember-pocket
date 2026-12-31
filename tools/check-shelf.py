@@ -84,6 +84,21 @@ def check(browser, origin):
         tap("返回")
         page.wait_for_function("ember.mode === 'pack' && !ember.acting")
 
+    def lucy_seals():
+        tap("外观")
+        group = page.get_by_role("group", name="封条", exact=True)
+        group.wait_for()
+        choices = {"主题": "theme", "红": "red", "紫": "violet", "金": "gold", "黑": "deep"}
+        assert group.locator("button").evaluate_all("bs => bs.map(b => b.ariaLabel || b.getAttribute('aria-label'))") == list(choices)
+        for label, value in choices.items():
+            button = group.get_by_role("button", name=label, exact=True)
+            button.tap()
+            page.wait_for_function("""k => ember.cfg.tape === k &&
+              JSON.parse(localStorage['ember-pocket.pack']).packs.lucy.cfg.tape === k""", arg=value)
+            assert button.get_attribute("aria-pressed") == "true"
+        tap("收起")
+        page.locator(".sheet-wrap").wait_for(state="detached")
+
     # 无效存档不应留下额外的货架格子、错图或无法启动的场景。
     page.add_init_script("""if (!localStorage['ember-pocket.pack'])
       localStorage['ember-pocket.pack'] = JSON.stringify({theme:'invalid', packs:{invalid:{}}});""")
@@ -131,14 +146,17 @@ def check(browser, origin):
         shelf()
         select(theme)
         lighter()
+    lucy_seals()
     page.reload(wait_until="domcontentloaded")
     ready("lucy")
+    assert page.evaluate("ember.cfg.tape === 'deep'")
     page.context.set_offline(True)
     page.wait_for_function("!navigator.onLine")
     shelf()
     select("ds")
     shelf()
     select("lucy")
+    assert page.evaluate("ember.cfg.tape === 'deep'")
     lighter()
     page.context.set_offline(False)
     assert not errors, errors
