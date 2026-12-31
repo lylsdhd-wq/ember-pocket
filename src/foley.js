@@ -224,6 +224,52 @@ export const FOLEY = {
     ring(3, 3780, .133, 9);
     ring(10, 3150, .078, 8);
   }],
+  // Lucy · 解扣和撞限位分开发声。保留黄铜碰撞的起音，腔体的几个共振各自消退。
+  clingLift: [3, 86, .029, .22, ({layer,ring}, i) => {
+    layer("clasp",0,.38,1.17+i*.025,35,43);
+    layer("hinge",2,.25,1.06,28+i,48);
+    layer("tick",5,.24,.94,7,39);
+    ring(4,1860,.033,6);
+  }],
+  cling: [3, 708, .074, .41, ({layer,ring,random}, i) => {
+    layer("brass",0,.46,1.15+i*.018,29,146);
+    layer("knock",0,.23,1.11,7+i,47);
+    layer("open",1.6,.29,1.04,10,89);
+    layer("tick",4,.19,1.20,8,37);
+    const pitch = 1+(random()-.5)*.005;
+    ring(1.3,1038*pitch,.078,11);
+    ring(2.2,1873*pitch,.094,37);
+    ring(2.9,2774*pitch,.167,116);
+    ring(2.1,3428*pitch,.080,61);
+    ring(1.2,4430*pitch,.105,36);
+    ring(1.7,5760*pitch,.084,14);
+  }],
+  clingShut: [3, 161, .055, .34, ({layer,ring}, i) => {
+    layer("close",0,.51,.91+i*.018,7,104);
+    layer("clasp",1,.33,1.12,36,52);
+    layer("knock",2,.44,.88,10-i,63);
+    layer("hinge",4,.19,1.13,34,51);
+    ring(2,710,.155,13);
+    ring(4,1524,.126,16);
+    ring(3,2774,.094,11);
+    ring(1,4210,.067,5);
+  }],
+  // 先听到短短一截滚花擦过指腹。只有行程足够才触发火石和进气。
+  roll: [4, 112, .033, .19, ({layer,random}, i) => {
+    layer(i%2 ? "wheel" : "wheel2",0,.74,1.02,8+i*3,96,pulse);
+    layer("scrape",3,.32,1.04,47,90,pulse);
+    for (let j=0; j<8; j++) layer("tooth",j*(12-j*.48)+random(),.048+.007*j,1.14,10,17);
+  }],
+  stone: [3, 81, .041, .24, ({layer,ring}, i) => {
+    layer("wheel",0,.61,1+i*.035,148,53);
+    layer("scrape",0,.29,1.13,169+i,49,u => (1-u)**1.5);
+    layer("tooth",2,.19,1,11,27);
+    ring(2,3570,.051,4);
+  }],
+  gas: [3, 182, .024, .12, ({air,layer}, i) => {
+    air(1280,.31,u => ease(u*16)*Math.exp(-u*3.6)*(1-u));
+    layer("breath",2,.34,.9+i*.035,98,164,u => pulse(u)*(1-u)**2);
+  }],
   zipGlide: [2, 730, .057, .30, glide("hinge", .86, 620, 575)],
   packGlide: [2, 730, .051, .28, glide("flick", .71, 620, 575)],
   dish_glass: [2, 1040, .049, .25, glide("glass", .79)],

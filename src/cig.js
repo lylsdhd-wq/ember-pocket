@@ -47,17 +47,26 @@ const SAG = "transformed.xz += pow(max(uB - AT, 0.), 2.) * uSag;";
 
 const PALE = "smoothstep(.3, .7, metalnessFactor) * (1. - smoothstep(.30, .55, (max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)) - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), .001)))", CIGSAND = SAND(`vMapUv * vec2(${(2 * Math.PI * CR).toFixed(3)}, ${CL.toFixed(1)})`, PALE);
 export const onPaper = { value: 1 }; // 烟嘴换用更亮的灯以后（主题的 bright），把照在纸上的那份压回来，不然白纸会爆
-const PAPER = "#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uPaper, 1., metalnessFactor);";
-export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
+// 珠光白（Lucy）：纸还是白的，转动的时候面上滑过一层很淡的颜色。颜色照她头发里吸出来的粉、蓝、绿，跟盒子同一套；黄的不要，白烟身上一发黄就像焦油
+//   只染反光，不往纸里加颜色，所以正对着看是白的，越往两边斜越显。uPearl 是 0 的主题跟以前一模一样；滤嘴、烧焦的地方、烟灰都不沾。band 是一道柔光，转的时候从烟身上滑过去。用较小的 t 系数让色彩自然过渡，保持高光宽而淡。
+export const pearl = { value: 0 };
+const PEARL = `
+ if (uPearl > 0.) { vec3 V = normalize(vViewPosition), R = reflect(-V, normal); float nv = clamp(dot(normal, V), 0., 1.), hi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), lo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b)), white = smoothstep(.45, .75, lo) * smoothstep(.12, .05, hi - lo);
+  float t = fract(R.y * .34 + R.x * .26 + nv * .42 + .1) * 4.; vec3 a = vec3(1., .56, .86), b = vec3(.56, .70, 1.), c = vec3(.60, .98, .90), e = vec3(1., .97, 1.);
+  vec3 hue = t < 1. ? mix(a, b, smoothstep(0., 1., t)) : t < 2. ? mix(b, c, smoothstep(1., 2., t)) : t < 3. ? mix(c, e, smoothstep(2., 3., t)) : mix(e, a, smoothstep(3., 4., t));
+  float k = uPearl * white * mix(.22, .62, pow(1. - nv, 1.4)), sl = (R.x * .55 + R.y * .83 - .30) / .30, band = exp(-sl * sl); vec3 L = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse; float y = dot(L, vec3(.3, .5, .2)), g = dot(hue, vec3(.3, .5, .2));
+  vec3 tint = mix(vec3(1.), hue / g, k) * (1. - .09 * uPearl * white); reflectedLight.directDiffuse *= tint; reflectedLight.indirectDiffuse *= tint; reflectedLight.indirectSpecular += mix(hue / g, vec3(1.), .55) * y * uPearl * white * (.11 * band + .04 * pow(1. - nv, 2.)); }`;
+const PAPER = "#include <aomap_fragment>\n reflectedLight.indirectDiffuse *= mix(uPaper, 1., metalnessFactor);" + PEARL;
+export function foiled(m) { m.onBeforeCompile = (s) => { s.uniforms.uGrit = grit; s.uniforms.uCalm = calm; s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uPaper, uPearl;\n" + GRIT).replace("#include <aomap_fragment>", PAPER).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n#ifdef USE_MAP\n${CIGSAND}\n#endif`); }; m.customProgramCacheKey = () => "foiled"; return m; } // 盒里那二十支的烫银
 
 export function buildLive(side, filterEnd, TOP, LEAF) {
   const u = { uB: { value: -CL / 2 }, uE: { value: -CL / 2 - 1 }, uG: { value: 0 }, uL: { value: 0 }, uT: { value: 0 }, uK: { value: 0 }, uSag: { value: new THREE.Vector2() }, uW: { value: new THREE.Vector4(1, 0, 0, 0) }, uF: { value: new THREE.Vector4(0, 1, 0, -99) } }, group = new THREE.Group();
   const patch = (m, key, vs, fs) => { m.onBeforeCompile = (s) => { Object.assign(s.uniforms, u, { uGrit: grit, uCalm: calm }); vs(s); s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${COAL}\n${NOISE}`).replace("#include <lights_fragment_begin>", NOEMBER); fs(s); }; m.customProgramCacheKey = () => key; return m; };
   // 烟身：纸，加上被烟丝盖着的灰芯
-  const rodM = squeezable(patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), "rod", (s) => { s.uniforms.uPaper = onPaper; s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform float uB, uE, uL, uK; varying float vY, vA; varying float vC; ${NOISE}\n${WARP}`).replace("#include <begin_vertex>", `#include <begin_vertex>
+  const rodM = squeezable(patch(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 1 }), "rod", (s) => { s.uniforms.uPaper = onPaper; s.uniforms.uPearl = pearl; s.vertexShader = s.vertexShader.replace("#include <common>", `#include <common>\nuniform float uB, uE, uL, uK; varying float vY, vA; varying float vC; ${NOISE}\n${WARP}`).replace("#include <begin_vertex>", `#include <begin_vertex>
  vY = position.y; vA = atan(position.z, position.x); vec2 dir = vec2(cos(vA), sin(vA)); float past = smoothstep(uB + .02, uB - .07, position.y) * uL; transformed.xz *= 1. - past * (.17 + .05 * sn(dir * 2.4 + position.y * 4.));
  vC = uK * mix(smoothstep(uB + 1.7, uB + .7, position.y) * .34, 1., smoothstep(uB + 1.0, uB + .05, position.y)); float fold = sn(dir * 1.6 + vec2(4., position.y * 5.)) - .5, ridge = abs(sn(vec2(vA * 1.9, position.y * 7.)) - .5); transformed.xz *= 1. + vC * (.16 + .55 * fold - .5 * ridge); ${SAG.replace("AT", "position.y")} vec3 wn = objectNormal; transformed = warp(transformed, wn, position.y); vNormal = normalize(normalMatrix * wn);`); }, (s) => {
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n#include <common_>\nvarying float vY, vA, vC; uniform float uPaper;").replace("#include <aomap_fragment>", PAPER).replace("#include <map_fragment>", `#include <map_fragment>
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n#include <common_>\nvarying float vY, vA, vC; uniform float uPaper, uPearl;").replace("#include <aomap_fragment>", PAPER).replace("#include <map_fragment>", `#include <map_fragment>
  vec2 ap = vec2(cos(vA), sin(vA)) * 1.7; float line = uB + .075 * (sf(ap * 1.6 + 4.) - .5) + .018 * (sn(ap * 9.) - .5); if (uL > .5 && vY < uE + .05) discard; float d = line - vY, ash = uL * step(0., d), rim = -d;
  float brown = uL * smoothstep(.30, .02, rim + .10 * (sn(ap * 2.6 + vY * 2.) - .5)), black = uL * smoothstep(.085, .012, rim + .035 * (sn(ap * 6.) - .5)); // 往外：一圈黑边，再是一点焦黄
  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.40, .23, .12) + vec3(.012, .005, .001), brown * .85); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .010, .009), black);
@@ -148,6 +157,50 @@ export class Crumbs {
 }
 export class Sparks {
   constructor(scene) { this.p = []; const N = (this.N = 60), g = new THREE.BufferGeometry(); this.a = new THREE.BufferAttribute(new Float32Array(N * 6), 3); this.c = new THREE.BufferAttribute(new Float32Array(N * 6), 3); g.setAttribute("position", this.a); g.setAttribute("color", this.c); this.o = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); this.o.frustumCulled = false; this.o.renderOrder = 9; scene.add(this.o); }
+  // 侧轮的火星沿机芯方向掠过火口，方向跟随机身转向。
+  strike(from, to) {
+    for (let i = 0; i < 12; i++) {
+      const speed = 8.8 + Math.random() * 6.4;
+      this.p.push({
+        x: from.x, y: from.y, z: from.z,
+        vx: (to.x-from.x)*speed + (Math.random()-.5)*2.5,
+        vy: (to.y-from.y)*speed + 1.7 + Math.random()*6,
+        vz: (to.z-from.z)*speed + (Math.random()-.5)*4.6,
+        age: 0, life: .063 + Math.random()*.059, trail: .0016 + Math.random()*.0041,
+      });
+    }
+    if (this.p.length > this.N) this.p.splice(0,this.p.length-this.N);
+  }
+  clear() { this.p.length = 0; this.o.visible = false; }
   burst(v, n, power = 1, dx = -1) { for (let i = 0; i < n; i++) this.p.push({ x: v.x, y: v.y, z: v.z, vx: (dx * (2 + Math.random() * 7) + (Math.random() - 0.5) * 5) * power, vy: (1.5 + Math.random() * 7) * power, vz: (Math.random() - 0.3) * 7 * power, age: 0, life: 0.12 + Math.random() * 0.34 }); while (this.p.length > this.N) this.p.shift(); }
-  step(dt) { const s = dt / 1000; this.p = this.p.filter((q) => (q.age += s) < q.life); for (let i = 0; i < this.N; i++) { const q = this.p[i], j = i * 2; if (!q) { this.a.setXYZ(j, 0, 0, -99); this.a.setXYZ(j + 1, 0, 0, -99); continue; } q.vy -= 22 * s; const px = q.x, py = q.y, pz = q.z; q.x += q.vx * s; q.y += q.vy * s; q.z += q.vz * s; const k = 1 - q.age / q.life; this.a.setXYZ(j, px - q.vx * 0.012, py - q.vy * 0.012, pz); this.a.setXYZ(j + 1, q.x, q.y, q.z); this.c.setXYZ(j, 3 * k, k, 0.05); this.c.setXYZ(j + 1, 9 * k, 5.5 * k, 2 * k); } this.a.needsUpdate = this.c.needsUpdate = true; this.o.visible = this.p.length > 0; return this.o.visible; }
+  step(dt) {
+    const s = dt / 1000;
+    this.p = this.p.filter(q => (q.age += s) < q.life);
+    for (let i = 0; i < this.N; i++) {
+      const q = this.p[i], j = i * 2;
+      if (!q) {
+        this.a.setXYZ(j, 0, 0, -99);
+        this.a.setXYZ(j + 1, 0, 0, -99);
+        continue;
+      }
+      q.vy -= 22 * s;
+      const px = q.x, py = q.y, pz = q.z;
+      q.x += q.vx * s; q.y += q.vy * s; q.z += q.vz * s;
+      const k = 1 - q.age / q.life;
+      if (q.trail) {
+        // 侧轮的碎屑速度快。尾迹只占最后几毫秒，长度与设备的帧间隔无关。
+        const tail = Math.min(q.age, q.trail);
+        this.a.setXYZ(j, q.x - q.vx*tail, q.y - q.vy*tail, q.z - q.vz*tail);
+        this.c.setXYZ(j, 1.3*k, .32*k, .03*k);
+      } else {
+        this.a.setXYZ(j, px - q.vx * .012, py - q.vy * .012, pz);
+        this.c.setXYZ(j, 3*k, k, .05);
+      }
+      this.a.setXYZ(j + 1, q.x, q.y, q.z);
+      this.c.setXYZ(j + 1, 9*k, 5.5*k, 2*k);
+    }
+    this.a.needsUpdate = this.c.needsUpdate = true;
+    this.o.visible = this.p.length > 0;
+    return this.o.visible;
+  }
 }

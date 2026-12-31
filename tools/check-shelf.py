@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKS = {"snake": "食蛇者", "ryu": "龙如", "ds": "搁浅", "va": "酒保"}
+PACKS = {"snake": "食蛇者", "ryu": "龙如", "ds": "搁浅", "va": "酒保", "lucy": "Lucy"}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -112,11 +112,12 @@ def check(browser, origin):
     page.context.set_offline(True)
     page.wait_for_function("!navigator.onLine")
     page.evaluate("() => { window.realLook = ember.look; ember.look = () => 'data:,'; }")
-    shelf(absent=2)
+    uncached = [theme for theme in PACKS if theme not in ("snake", "ds")]
+    shelf(absent=len(uncached))
     images = page.locator(".slot").evaluate_all("""slots => slots.map(s =>
       [s.disabled, ...Array.from(s.querySelectorAll('img'), m => m.src)])""")
     for theme, (disabled, shade, cover, overlay) in zip(PACKS, images):
-        assert disabled == (theme in ("ryu", "va"))
+        assert disabled == (theme in uncached)
         assert base64.b64decode(cover.split(",")[1]) == picture("pack-" + theme), theme
         assert overlay == cover
         assert base64.b64decode(shade.split(",")[1]) == picture("shade")
@@ -126,14 +127,20 @@ def check(browser, origin):
     page.evaluate("() => { ember.look = window.realLook; }")
     page.context.set_offline(False)
     page.wait_for_function("navigator.onLine")
-    for theme in ("ryu", "va"):
+    for theme in uncached:
         shelf()
         select(theme)
         lighter()
     page.reload(wait_until="domcontentloaded")
-    ready("va")
+    ready("lucy")
+    page.context.set_offline(True)
+    page.wait_for_function("!navigator.onLine")
     shelf()
     select("ds")
+    shelf()
+    select("lucy")
+    lighter()
+    page.context.set_offline(False)
     assert not errors, errors
 
 
@@ -148,7 +155,7 @@ if __name__ == "__main__":
                 browser = getattr(pw, engine).launch(executable_path=os.getenv(engine.upper() + "_PATH"), args=args)
                 try:
                     check(browser, "http://127.0.0.1:%d/" % server.server_port)
-                    print(engine, "四款封面、阴影、打火机、切换、离线回退与刷新恢复通过", flush=True)
+                    print(engine, "各款封面、阴影、打火机、切换、离线回退与刷新恢复通过", flush=True)
                 finally:
                     browser.close()
         finally:

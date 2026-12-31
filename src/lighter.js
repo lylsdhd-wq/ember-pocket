@@ -1,6 +1,7 @@
 // A flip-top windproof lighter in the same theme. 57 x 38 x 13 mm, five-barrel hinge, sixteen-hole chimney.
 import * as THREE from "three";
 import { ringOf, Mesher } from "./geo.js"; import { finish } from "./metal.js";
+import { loadStar, buildStar } from "./star.js";
 import { buildInsert } from "./insert.js"; import { lacquer, badge as cameo } from "./lady.js"; import { color, free, heights, gather } from "./tex.js";
 
 export const LW = 3.8, LH = 5.7, LD = 1.3, SPLIT = 3.52;
@@ -36,6 +37,7 @@ function cased(lid) { // lid：盖子，还是机身。rows 从下往上；离�
 
 // 每款使用自己的外壳纹理，机芯和钢材纹理共用。
 export async function loadLighter(U, th) {
+  if (th.lighter === "star") return loadStar();
   const [map, [normal, orm], [steelN, steelO], high, pin, lady] = await gather([
     color("zip-c"), U.relief("zip-d"), U.relief("steel-d"),
     th.high === true ? heights("zip-h") : null,
@@ -99,6 +101,7 @@ float fan(vec3 V, vec3 L, vec3 N, vec3 D, vec3 C, float j, float at, float ac){ 
 }
 
 export function buildLighter(T, env) { // env：金属专用的灯
+  if (T.star) return buildStar(T, env);
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
   const skin = T.lady ? lacquer(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatRoughness: T.lady.gloss ?? 0.07, envMap: env, envMapIntensity: 0.62 }), T, { w: P, h: SH, ...T.lady }) : T.plain ? silver(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, envMap: env, envMapIntensity: 0.62 }), T) : skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), T), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
   const rim = T.shut ? finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }) : steel; // 深色的壳：盖子合上时，缝里是暗的，打开才亮出铁皮

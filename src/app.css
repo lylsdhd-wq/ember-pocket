@@ -1,4 +1,4 @@
-/* 界面只有白色和玻璃，四款烟盒都一样，不跟主题变色 */
+/* 界面只有白色和玻璃，各款烟盒都一样，不跟主题变色 */
 :root { --bg: #05080d; --text: #f0f4fa; --muted: rgba(255, 255, 255, 0.52); --ease: cubic-bezier(0.32, 0.72, 0, 1); --ease-in: cubic-bezier(0.4, 0, 0.7, 0.2); --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif; color-scheme: dark; }
 * { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 500 15px/1.4 var(--sans); -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: pan-x pan-y; }
@@ -8,6 +8,7 @@ button, input { font: inherit; color: inherit; }
 [data-theme="snake"] #stage { background-image: url("__POSTER_SNAKE__"); }
 [data-theme="ryu"] #stage { background-image: url("__POSTER_RYU__"); }
 [data-theme="va"] #stage { background-image: url("__POSTER_VA__"); }
+[data-theme="lucy"] #stage { background-image: url("__POSTER_LUCY__"); }
 .live body:not(.loading) #stage { background-image: none !important; }
 #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; opacity: 0; transition: opacity 0.35s var(--ease); }
 #stage canvas.on { opacity: 1; }
