@@ -100,7 +100,9 @@ export async function mount(kit) {
 
   /* 场景：world 跟着镜头俯仰（桌子、背景、桌上的东西、主灯都在里面），root 是盒子自己转 */
   // three 不管你写没写 alpha: false，自己要来的画布都是半透明的，系统每帧要把整屏跟后面的底混一遍。自己要一张真不透明的交给它
-  const sheer = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }, blank = document.createElement("canvas"), renderer = new THREE.WebGLRenderer({ ...sheer, canvas: blank, context: blank.getContext("webgl2", sheer) }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
+  // WebKit 在预热离屏模型时可能清掉已静止的画面。只在这类浏览器保留最后一帧，不持续重画。
+  const preserveDrawingBuffer = globalThis.navigator?.vendor === "Apple Computer, Inc.";
+  const sheer = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance", preserveDrawingBuffer }, blank = document.createElement("canvas"), renderer = new THREE.WebGLRenderer({ ...sheer, canvas: blank, context: blank.getContext("webgl2", sheer) }), canvas = renderer.domElement, P = painter(renderer), U = unpacker(renderer, P), noise = noises(renderer, P);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 4, 140);
   const fonts = (t) => Promise.all([codeFonts(), t.titleFile && titleFont(t)]);
   let [env, set, slopes, first] = await Promise.all([

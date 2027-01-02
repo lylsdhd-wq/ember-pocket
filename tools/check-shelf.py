@@ -67,6 +67,21 @@ def check(browser, origin):
     def tap(name):
         page.get_by_role("button", name=name, exact=True).tap()
 
+    def check_front():
+        # 预热时即使 WebGL 上下文正常，用户看到的也可能是黑屏。直接检查合成后的酒保盒正面。
+        page.locator("#load").wait_for(state="detached")
+        page.wait_for_function("getComputedStyle(document.querySelector('#stage canvas.on')).opacity === '1'")
+        png = page.screenshot(clip={"x": 110, "y": 220, "width": 170, "height": 320})
+        assert page.evaluate("""async image => {
+          const img = new Image();
+          img.src = 'data:image/png;base64,' + image;
+          await img.decode();
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.drawImage(img, 0, 0, 16, 16);
+          const pixels = ctx.getImageData(0, 0, 16, 16).data;
+          return pixels.some((v, i) => i % 4 === 2 && v > 80);
+        }""", base64.b64encode(png).decode()), "酒保款首屏未显示烟盒正面"
+
     def shelf(absent=0):
         tap("选烟盒")
         page.wait_for_function("""absent => document.querySelector('.shelf')?.getAnimations()
@@ -157,6 +172,11 @@ def check(browser, origin):
     for theme in uncached:
         shelf()
         select(theme)
+        if theme == "va":
+            check_front()
+            page.reload(wait_until="domcontentloaded")
+            ready("va")
+            check_front()
         lighter()
         if theme == "lucy":
             lucy_seals()
