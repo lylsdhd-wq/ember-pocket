@@ -1,4 +1,4 @@
-// node tools/test-scene.mjs。以 15 Hz 跑真实场景和手势。只检查状态、时间和提交次数，不测像素或硬件帧率。
+// node tools/test-scene.mjs。默认以 15 Hz 跑场景和手势，另以 60 Hz 检查酒保款的运动轨迹。不测硬件帧率。
 import assert from "node:assert/strict";
 import { mock } from "node:test";
 import { createHash } from "node:crypto";
@@ -394,6 +394,36 @@ assert(app.cg.lit && !app.acting && !app.zip.group.visible,
   "缩短点烟动画后，恢复操作前打火机要完全退场");
 assert(!app.zip.open && !app.cg.flameGo && !app.cg.flame);
 assert.deepEqual(saved.packs.lucy.goneSlots,[0]);
+
+// 酒保款的高罐子会放大碰撞采样点切换造成的跳动。检查吸气和松手两段的屏幕纵向速度变化。
+visibility(true);
+document.hidden = false;
+const vaKit = {
+  ...kit, host: new Element(), backB: new Element(), goB: new Element(),
+  lighterB: new Element(), setB: new Element(), packB: new Element(),
+  load: () => ({ theme: "va", packs: { va: { stage: 3 } } }),
+};
+app = await mount(vaKit);
+const vaReady = app.rest();
+await until(() => app.ready);
+await vaReady;
+app.setStage(3);
+app.next();
+await until(() => app.held && !app.acting);
+click(vaKit.goB);
+await until(() => app.cg.lit && !app.acting && !app.cg.breath && !app.cg.wait && !app.cg.out);
+assert(app.tray.visible && app.tray.userData.rim > 4);
+const ys = [], center = new Vector3();
+for (let i = 0; i < 240; i++) {
+  app.cg.hold = i < 120;
+  await frame(1000 / 60);
+  if (i === 119) assert(app.cg.d > 0.95, "吸气时烟支靠近嘴边");
+  ys.push(center.copy(app.live.group.position).project(app.cam).y * vaKit.host.clientHeight / 2);
+}
+assert(app.cg.d < 0.05, "松手后烟支返回");
+const dy = ys.slice(1).map((y, i) => y - ys[i]);
+assert(dy.slice(1).every((v, i) => Math.abs(v - dy[i]) < 1), "过罐沿时，相邻两帧的位移变化应小于一个 CSS 像素");
+
 // 八尺夫人的扁盒：纸、烟、灭在酒里、换一包，一路走完。盒子只建一次，纸不会自己没了。
 visibility(true);
 document.hidden = false;
@@ -490,5 +520,6 @@ assert(app.crate===box && box.base.geometry===shell,"换一包不能重建盒子
 assert(app.cigs.every(c => !c.gone),"新的一包是满的");
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"新的一包里三张纸都在");
 assert(box.sheets.every(o => o.visible && o.parent),"两张纸一开盖就看得见");
+
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");
