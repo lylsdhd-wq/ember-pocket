@@ -34,7 +34,7 @@ test("默认只等本款和共用文件，其他款式按需下载，声音独�
   const spec = {};
   for (const folder of ["assets", "fonts"]) {
     for (const name of readdirSync(new URL(folder, root), { recursive: true })) {
-      if (!/\.(webp|woff2|bin|wav)$/.test(name)) continue;
+      if (!/\.(webp|woff2|bin)$/.test(name)) continue;
       const n = folder + "/" + name;
       spec[n] = fingerprint(readFileSync(new URL(n, root)));
     }
@@ -45,14 +45,17 @@ test("默认只等本款和共用文件，其他款式按需下载，声音独�
   assert.ok(first.includes("assets/ds/void.webp"));
   assert.ok(first.includes("assets/ds/bt.bin"));
   assert.ok(!first.some((n) => /(?:shelf|shade|pack-[^/]+)\.webp|\.woff2/.test(n)));
-  assert.ok(!first.includes("assets/foley.wav"));
+  assert.ok(!first.includes("assets/foley.bin"));
   assert.ok(!first.some((n) => n.startsWith("assets/ds/ash-")));
   assert.ok(first.reduce((sum, n) => sum + spec[n][1], 0) < 2900000);
   for (const n of first) await cache.put(new URL(url(n), location.href).href, new Response());
   assert.deepEqual(await missing("ds"), []);
-  for (const id of ["snake", "ryu", "va", "lucy"]) {
+  for (const id of ["snake", "ryu", "va", "lucy", "village"]) {
     const needed = await missing(id);
-    assert.ok(needed.includes("assets/" + id + "/sheet-c.webp"));
+    if (id === "village") {
+      assert.ok(needed.includes("assets/village/goblet.bin"));
+      assert.ok(needed.includes("assets/village/front.webp"));
+    } else assert.ok(needed.includes("assets/" + id + "/sheet-c.webp"));
     assert.ok(needed.every((n) => n.startsWith("assets/" + id + "/")));
     if (id === "lucy") assert.ok(needed.includes("assets/lucy/star.bin"));
   }
@@ -193,7 +196,7 @@ test("只有脚本和样式都能离线读取才保存新版首页，损坏的�
 test("离线货架随应用携带木纹、阴影和每款烟盒的完整 WebP，每张只打包一份", () => {
   const bundle = readFileSync(new URL("app.js", root), "utf8");
   const ids = readdirSync(new URL("src/themes/", root)).filter((n) => n.endsWith(".js")).map((n) => n.slice(0, -3));
-  assert.deepEqual(ids.sort(), ["ds", "lucy", "ryu", "snake", "va"]);
+  assert.deepEqual(ids.sort(), ["ds", "lucy", "ryu", "snake", "va", "village"]);
   for (const name of ["shelf", "shade", ...ids.map((id) => "pack-" + id)]) {
     const data = "data:image/webp;base64," + readFileSync(new URL("assets/" + name + ".webp", root)).toString("base64");
     const first = bundle.indexOf(data);
@@ -237,7 +240,7 @@ test("WebKit 离线拦截 blob: 时仍可用原始字节解码，短暂失败保
 });
 
 test("货架封面、启动图和主题目录一一对应，所有核心贴图都齐全", () => {
-  const ids = ["ds", "lucy", "ryu", "snake", "va"];
+  const ids = ["ds", "lucy", "ryu", "snake", "va", "village"];
   const assets = readdirSync(new URL("assets/", root), { withFileTypes: true });
   const covers = assets.map(entry => entry.name).filter(n => n.startsWith("pack-")).sort();
   const posters = readdirSync(new URL("tools/", root)).filter(n => /^poster.*\.webp$/.test(n)).sort();
@@ -245,12 +248,17 @@ test("货架封面、启动图和主题目录一一对应，所有核心贴图�
   assert.deepEqual(covers, ids.map(id => "pack-" + id + ".webp"));
   assert.deepEqual(posters, ids.map(id => "poster-" + id + ".webp"));
   const css = readFileSync(new URL("app.css", root), "utf8");
-  const core = ["sheet-c", "sheet-f", "cig-c", "cig-f", "inside-c", "inside-f", "cave", "env", "env-m"];
+  const common = ["cave", "env", "env-m"];
+  const regular = ["sheet-c", "sheet-f", "cig-c", "cig-f", "inside-c", "inside-f"];
+  const coffret = ["front", "back", "side-hinge", "side-open", "end-tip", "end-logo"].flatMap(n => [n, n + "-d"]);
+  coffret.push("card-en", "card-jp", "flap", "flap-p", "goblet-silver", "rose-gloss", "sign",
+    "slim-c", "slim-f", "slim-h", "stone");
   for (const id of ids) {
     const poster = readFileSync(new URL("tools/poster-" + id + ".webp", root));
     assert.ok(css.includes("data:image/webp;base64," + poster.toString("base64")), id);
     const extra = id === "lucy" ? ["neb", "stars", "cig-p", "neck", "foot", "logo", "tape", "tape-red", "tape-violet", "tape-gold", "tape-deep"] : ["zip-c", "zip-d"];
-    for (const n of [...core, ...extra]) {
+    const surfaces = id === "village" ? coffret : [...regular, ...extra];
+    for (const n of [...common, ...surfaces]) {
       const path = "assets/" + id + "/" + n + ".webp";
       const bytes = readFileSync(new URL(path, root));
       assert.equal(bytes.toString("ascii", 8, 12), "WEBP", path);

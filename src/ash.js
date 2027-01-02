@@ -30,3 +30,13 @@ export function stepAsh(b, tray, seconds) {
   else v.y -= gravity * seconds;
   return landed;
 }
+
+// 掉进酒里：碰到酒面浮一小会儿，慢慢化开。碰到的那一下返回 true
+export function soakAsh(b, tray, seconds) {
+  const p = b.position, v = b.v, level = tray.position.y + tray.userData.wine.level;
+  if (b.wet) { b.wet += seconds; b.scale.multiplyScalar(Math.exp(-1.7 * seconds)); if (b.wet > 1.5) b.down = true, b.visible = false; return false; }
+  p.addScaledVector(v, seconds); p.y -= gravity * seconds * seconds * 0.5; v.y -= gravity * seconds;
+  b.rotation.x += seconds * 5; b.rotation.z += seconds * 3;
+  if (p.y > level) return false;
+  p.y = level + b.scale.x * 0.15; b.wet = 1e-6; return true;
+}

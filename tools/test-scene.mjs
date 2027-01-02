@@ -1,13 +1,24 @@
 // node tools/test-scene.mjs。以 15 Hz 跑真实场景和手势。只检查状态、时间和提交次数，不测像素或硬件帧率。
 import assert from "node:assert/strict";
 import { mock } from "node:test";
-import { existsSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { setImmediate } from "node:timers/promises";
 import { build } from "esbuild";
 import { Raycaster, Vector3 } from "three";
+import { SLIM } from "./village/ready/slim.js";
 
 const root = new URL("../", import.meta.url);
+// 按发布清单解析路径。若按文件名到别的主题找图，会掩盖横盒误请求竖盒标志这类缺图问题。
+const files = {};
+for (const folder of ["assets", "fonts"]) {
+  for (const name of readdirSync(new URL(folder, root), { recursive: true })) {
+    if (!/\.(webp|woff2|bin)$/.test(name)) continue;
+    const path = folder + "/" + name, data = readFileSync(new URL(path, root));
+    files[path] = [createHash("sha1").update(data).digest("hex").slice(0, 8), data.length];
+  }
+}
 const noop = () => {};
 class Element extends EventTarget {
   clientWidth = 402;
@@ -34,7 +45,7 @@ class Renderer {
   extensions = { has: () => true };
   calls = 0;
   presents = 0;
-  getContext() { return { getInternalformatParameter: () => [4] }; }
+  getContext() { return { getInternalformatParameter: () => [4], invalidateFramebuffer() {} }; }
   setRenderTarget(target) { this.target = target; }
   render(scene, camera) {
     scene.updateMatrixWorld(); camera.updateMatrixWorld();
@@ -60,9 +71,7 @@ Object.assign(globalThis, {
   Image: class { naturalWidth = 32; naturalHeight = 32; async decode() {} },
   createImageBitmap: async () => ({ width: 32, height: 32, close: noop }),
   async fetch(path) {
-    // 源码单独打包时没有发布清单，补齐测试主题各自的独有资源。
-    const candidates = ["ds","lucy"].map(id => new URL("assets/"+id+"/"+path.split("/").pop(),root));
-    return new Response(readFileSync(candidates.find(existsSync) ?? new URL(path,root)));
+    return new Response(readFileSync(new URL(path, root)));
   },
 });
 
@@ -73,16 +82,18 @@ const { outputFiles } = await build({
     contents: 'export { mount } from "./scene.js"; export { MAX } from "./cig.js";',
   },
   write: false, bundle: true, format: "esm", external: ["file:*"],
+  define: { __FILES__: JSON.stringify(files) },
   plugins: [{ name: "headless", setup(b) {
-    b.onResolve({ filter: /^(three|worker:.*)$/ }, ({ path }) => ({ path, namespace: "stub" }));
-    b.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({
-      contents: path === "three" ? `
+    b.onResolve({ filter: /^three$/ }, ({ path }) => ({ path, namespace: "stub" }));
+    b.onResolve({ filter: /^three\/addons\// }, ({ path }) => ({ path: fileURLToPath(import.meta.resolve(path)) })); // 酒杯解压要用
+    b.onLoad({ filter: /.*/, namespace: "stub" }, () => ({
+      contents: `
         export * from "${import.meta.resolve("three")}";
         export const WebGLRenderer = globalThis.Renderer;
         export class PMREMGenerator {
           fromEquirectangular(texture) { return { texture, dispose() {} }; }
           dispose() {}
-        }` : 'export default "";',
+        }`,
     }));
   } }],
 });
@@ -122,7 +133,7 @@ async function until(done) {
 function pointer(type, x = 201, y = 357) {
   const e = Object.assign(new Event(type), { isPrimary: true, button: 0, pointerType: "touch", pointerId: 1, clientX: x, clientY: y });
   Object.defineProperty(e, "timeStamp", { value: now });
-  renderer.domElement.dispatchEvent(e);
+  app.renderer.domElement.dispatchEvent(e);
 }
 const tap = () => { pointer("pointerdown"); pointer("pointerup"); };
 const click = button => button.dispatchEvent(new Event("click"));
@@ -227,7 +238,7 @@ const swipe = (o,dx,dy = 0,cancel = false) => {
   if (dx || dy) pointer("pointermove",x+dx,y+dy);
   pointer(cancel ? "pointercancel" : "pointerup",x+dx,y+dy);
 };
-const settle = async () => { for (let i=0;i<26;i++) await frame(); };
+const settle = async () => { for (let i=0;i<26;i++) await frame(); }, pass = async (ms) => { for (let t=0;t<ms;t+=interval) await frame(); };
 const open = async () => {
   if (!z.open) swipe(z.group,0);
   await until(() => z.canStrike);
@@ -383,5 +394,101 @@ assert(app.cg.lit && !app.acting && !app.zip.group.visible,
   "缩短点烟动画后，恢复操作前打火机要完全退场");
 assert(!app.zip.open && !app.cg.flameGo && !app.cg.flame);
 assert.deepEqual(saved.packs.lucy.goneSlots,[0]);
+// 八尺夫人的扁盒：纸、烟、灭在酒里、换一包，一路走完。盒子只建一次，纸不会自己没了。
+visibility(true);
+document.hidden = false;
+const boxKit = {
+  ...kit, host: new Element(), backB: new Element(), goB: new Element(),
+  lighterB: new Element(), setB: new Element(), packB: new Element(),
+  load: () => ({theme:"village",packs:{village:{stage:0}}}),
+};
+app = await mount(boxKit);
+const boxLoaded = app.rest(); // 酒杯的网格要解压，多给几轮真时间
+for (let i=0; !app.ready && i<20000; i++) { if (i%20===0) await frame(); await setImmediate(); }
+await boxLoaded; assert(app.ready,"扁盒没有准备好"); assert(app.stage===0 && app.crate.film.root.visible,"没拆的盒子一进来就套着膜");
+const idle = () => until(() => !app.acting), step = async () => { app.next(); await idle(); };
+const box = app.crate, shell = box.base.geometry, { CR:thick } = app.way, { SEAM:seam, TIP:mouth } = SLIM;
+assert.equal(seam.toFixed(2),(mouth-seam).toFixed(2),"黑烟纸和黑滤嘴必须一样长");
+assert.equal(thick,.30,"细烟直径 6 毫米");
+{ const gap = +readFileSync(new URL("src/coffret.js",root),"utf8").match(/SLIM\.SEAM - ([\d.]+)\) \/ SLIM\.CL;/)[1], split = (seam-gap)/SLIM.CL, uv = app.way.body.attributes.uv, heights = [...new Set(Array.from({length:uv.count},(_,i) => uv.getY(i)))].sort((a,b) => a-b), paper = heights.filter(y => y<split), rest = heights.filter(y => y>=split);
+  assert(split-paper.at(-1)>2e-5 && rest[0]-split>2e-5,"分界线落在两圈点当中"); assert.equal(rest[0].toFixed(5),(seam/SLIM.CL).toFixed(5),"滤嘴从分界线那一圈起就不跟着烟纸转，不然银环会花成一团"); }
+await step(); await step(); await frame(1500); await settle();
+const pages = () => box.pages;
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"});
+assert(box.sheets.every(o => o.visible),"一开盖三张纸就在里面");
+assert(box.crest.position.y > box.note.position.y,"银徽页盖在说明书上面");
+const heights = o => { const p = o.geometry.attributes.position, v = new Vector3(); let low = Infinity, high = -Infinity; for (let i=0;i<p.count;i++) { v.fromBufferAttribute(p,i); if (Math.abs(v.x)>5.3) continue; v.applyQuaternion(o.quaternion).add(o.position); low = Math.min(low,v.y); high = Math.max(high,v.y); } return [low,high]; };
+assert(heights(box.strip)[1] < heights(box.note)[0],"说明书整张盖在挡纸上面，挡纸不能穿到它上头");
+await step(); assert(app.held===box.crest);
+assert(heights(box.strip)[1] < heights(box.note)[0],"银徽页拿走以后，说明书还是盖着挡纸");
+click(boxKit.backB); await idle();
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"放回盒里");
+const poke = async (x,y) => { pointer("pointerdown",x,y); await frame(60); pointer("pointerup",x,y); await frame(400); await idle(); };
+await step(); assert(boxKit.goB.disabled,"玩纸的时候右下角没有键");
+await poke(201,357); assert(app.held===box.crest,"点在纸上不会放下");
+await poke(12,690);
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"},"点一下桌面就放下");
+await step(); assert(app.held===box.note);
+await poke(390,690);
+assert(box.note.position.y>box.crest.position.y,"说明书盖着银徽页");
+assert.equal(box.pile,box.note,"先拿到上面的说明书");
+assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
+await step(); const slim = app.held;
+assert(slim && !slim.paper);
+click(boxKit.backB); await idle();
+assert(!slim.gone && slim.position.distanceTo(slim.home)<1e-6,"烟放回原位");
+await step(); click(boxKit.goB);
+await until(() => app.cg.lit && !app.acting);
+assert.deepEqual(saved.packs.village.goneSlots,[0]);
+await frame(4000);
+// 抽一口：按住以后银嘴先送到嘴边才开始吸，松手慢慢放回去
+{ const { cg, live, way } = app, off = (to) => live.group.position.distanceTo(to.p);
+  app.cg.hold = true; app.wake(); await pass(350); assert(cg.p>.05 && cg.p<.8 && cg.breath===0,"手还在路上，没吸");
+  await pass(1400); assert(cg.p>.95 && cg.breath>.1,"到嘴边才吸"); assert(off(way.DRAWING)<.2,"抽的时候不蹭着桌子");
+  app.cg.hold = false; app.wake(); await pass(400); assert(cg.p>.3,"不会一下弹回去"); await pass(5000); assert(off(way.RESTING)<.15,"放回原来拿着的地方，不蹭着桌子");
+  const from = now; click(boxKit.goB); await until(() => !app.acting); assert(now-from>2500 && now-from<5000,"弹灰不赶："+Math.round(now-from)); await pass(60); assert(off(way.RESTING)<.2,"弹完回到原来拿着的地方，不跳一下"); }
+const before = now; click(boxKit.backB);
+// 爪子把带火的一截切下来，飞进酒里；剩下的平放到桌上再退场
+{ let claws; app.scene.traverse(o => { if (o.name==="claws") claws = o; }); const { live, cg } = app, near = [new Vector3(), new Vector3()];
+  await until(() => claws.visible); await until(() => live.rodM.cut.value>0); assert(!cg.lit && live.S.burnt===0,"火跟着切下来的那截走，手里只剩齐齐的切口"); assert(now-before<1400);
+  await until(() => app.away<1); assert(!claws.visible,"退场前爪子已经收走"); near.forEach((v,i) => v.set(0,i ? 6 : -6,0).applyQuaternion(live.group.quaternion)); assert(Math.abs(near[0].y-near[1].y)<.05,"剩下的烟平放在桌上"); }
+await until(() => app.mode==="pack" && !app.acting); assert.equal(app.live.rodM.cut.value,-1,"下一支是完整的");
+assert(now-before > 3500 && now-before < 6000,"灭烟不赶也不拖，用了 "+Math.round(now-before)+" 毫秒");
+assert(app.crate===box && box.base.geometry===shell,"抽完回来不能重建盒子");
+assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
+assert(box.sheets.every(o => o.visible));
+// 重新打开也一样：说明书在上。说明书在外面，银徽页就不会还在盒里
+{ box.reset({strip:"in",note:"desk",crest:"desk"}); assert(box.note.position.y>box.crest.position.y); assert.equal(box.pile,box.note);
+  box.reset({strip:"in",note:"desk",crest:"in"}); assert.deepEqual(pages(),{strip:"in",note:"desk",crest:"desk"});
+  app.pull(box.pile); await idle(); assert(app.held===box.note); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"desk"});
+  app.pull(box.pile); await idle(); assert(app.held===box.crest); click(boxKit.backB); await idle(); assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"}); assert(box.crest.position.y>box.note.position.y,"银徽页盖回最上面");
+// 自动演示：从盒子现在的样子往下拆。封着就先撕膜再转圈，撕掉的膜不会回来；开着盖直接拿卡片；抽走过的挡纸不会再变出来。转完烟就停：盒子开着，烟在手里，按一下就能点
+{ const twice = async () => { const [x,y] = [12,90]; pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(100); pointer("pointerdown",x,y); pointer("pointerup",x,y); await frame(); }, { crest, note:leaf, film } = box, seen = [], add = x => { if (!seen.includes(x)) seen.push(x); };
+  const play = async () => { seen.length = 0; const yaw = app.view.yaw, sealed = film.root.visible, tucked = pages().strip==="in"; for (let t=now; app.playing; ) { assert(now-t<60000,"演示没有停"); await frame(); if (!sealed) assert(!film.root.visible,"撕掉的膜又套回去了"); if (sealed && app.stage===1) add("撕膜"); if (Math.abs(app.view.yaw-yaw)>3) add("转圈"); if (app.held) add(app.held.name||"烟"); if (tucked && pages().strip==="out") add("抽走挡纸"); } await idle(); await settle(); };
+  const before = pages(), was = {strip:"in",note:"in",crest:"in"}, desk = {strip:"out",note:"desk",crest:"desk"};
+  const check = async list => { assert.deepEqual(seen,list); assert(app.held && !app.held.paper,"演完烟还在手里"); assert.equal(app.stage,3); assert(box.hinge>.99,"演完盒子开着"); assert.deepEqual(pages(),desk); assert(leaf.position.y>crest.position.y,"说明书盖在银徽页上面"); assert.deepEqual(saved.packs.village.pages,desk); assert.equal(saved.packs.village.stage,3); assert(!film.root.visible); assert(!boxKit.goB.disabled && !boxKit.backB.disabled,"演完就能点火，也能放回"); click(boxKit.backB); await idle(); assert(!app.held); };
+  const shut = async () => { app.flip(false); await frame(1500); await settle(); }, open = async () => { app.flip(true); await frame(1500); await settle(); };
+  box.reset(was); await twice(); assert(app.playing); assert(boxKit.backB.disabled && boxKit.goB.disabled && boxKit.lighterB.disabled,"演示的时候画面上没有键"); await play(); await check([crest.name,leaf.name,"抽走挡纸","烟"]);
+  box.reset(was); await shut(); await twice(); await play(); await check(["转圈",crest.name,leaf.name,"抽走挡纸","烟"]);
+  await shut(); await twice(); await play(); await check(["转圈",leaf.name,crest.name,"烟"]);
+  box.reset(was); await open();
+  await twice(); await until(() => app.held===crest); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing,"碰一下就停"); await frame(1200); assert(app.held===crest,"停下来以后手里拿着的还在手里"); assert(!boxKit.backB.disabled); click(boxKit.backB); await idle(); assert.deepEqual(pages(),was);
+  await twice(); await until(() => app.acting); pointer("pointerdown",201,357); pointer("pointerup",201,357); await frame(); assert(!app.playing); await idle(); assert(app.held===crest,"正在拿的那一下先走完"); click(boxKit.backB); await idle();
+  box.reset({}); app.setStage(0); await settle(); await twice(); await play(); await check(["撕膜","转圈",crest.name,leaf.name,"抽走挡纸","烟"]);
+  app.setStage(3); box.reset(before); app.flip(true); await frame(1500); await settle(); }
+  box.reset({strip:"in",note:"desk",crest:"desk"}); app.wake(); await frame(60); }
+// 挡纸：点一下就抽走，不拿在手里。没抽走之前不能从它底下拿烟
+for (const c of app.cigs) if (!box.under(c)) { c.gone = true; c.visible = false; }
+const pressed = app.cigs.filter(c => !c.gone); assert.equal(pressed.length,8,"挡纸压着两层各四支");
+await step(); assert(!app.held,"挡纸不拿在手里"); assert.equal(pages().strip,"out"); assert(!box.strip.visible,"抽走就没了");
+await step(); assert(pressed.includes(app.held),"挡纸走了才抽得到底下的烟");
+click(boxKit.backB); await idle(); assert.equal(pages().strip,"out","放回烟，挡纸也不会自己回来");
+for (const c of app.cigs) { c.gone = true; c.visible = false; }
+await step(); assert.equal(app.stage,0,"新的一包是封着的");
+await step(); await step(); await frame(1500); await settle();
+assert(app.crate===box && box.base.geometry===shell,"换一包不能重建盒子");
+assert(app.cigs.every(c => !c.gone),"新的一包是满的");
+assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"新的一包里三张纸都在");
+assert(box.sheets.every(o => o.visible && o.parent),"两张纸一开盖就看得见");
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");

@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { makeCanvas } from "./print.js";
 import { fromCanvas, color, heights, gather } from "./tex.js";
+import { goblet, loadGoblet } from "./goblet.js";
 import { finish } from "./metal.js"; import { iron } from "./iron.js"; import { pail } from "./pail.js"; import { can, loadCan } from "./can.js"; import { bowl } from "./bowl.js";
 const plate = (g, r, y, fn, o = {}) => { const S = 640, c = makeCanvas(S, S), q = c.getContext("2d"); q.scale(S / (2 * r), S / (2 * r)); fn(q, r); const m = new THREE.Mesh(new THREE.CircleGeometry(r, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: fromCanvas(c, { up: false }), transparent: true, metalness: 0.9, roughness: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, ...o })); m.position.y = y; g.add(m); return m; };
 // 弹过灰以后缸底落的那层粉：scene.js 按弹了多少慢慢把 opacity 加上去
@@ -61,5 +62,5 @@ function crystal(g, th, env) {
 }
 
 // 每一款都要交代 userData：r 影子多大；reach、rim、floor 最宽多少、口沿多高、缸底多高（烟碰到要让开）；dust 那层灰粉
-export async function loadTray(U, th) { if (th.dish === "can") return loadCan(U); if (th.dish === "pail") return { mark: await color("void", { srgb: false }) }; if (th.emblem !== "mask") return null; const [map, [normal, orm], high] = await gather([color("ash-c"), U.relief("ash-d"), heights("ash-h")]); return { map, normal, orm, high }; } // 缸底嵌着浮雕的那款，要先把图读好
-export function buildTray(th, env, plate) { const g = new THREE.Group(); ({ shell: gunmetal, mask: iron, pail, can, bowl }[th.dish || th.emblem] || crystal)(g, th, env, plate); return g; }
+export async function loadTray(U, th) { if (th.dish === "goblet") return loadGoblet(); if (th.dish === "can") return loadCan(U); if (th.dish === "pail") return { mark: await color("void", { srgb: false }) }; if (th.emblem !== "mask") return null; const [map, [normal, orm], high] = await gather([color("ash-c"), U.relief("ash-d"), heights("ash-h")]); return { map, normal, orm, high }; } // 缸底嵌着浮雕的那款，要先把图读好
+export function buildTray(th, env, plate) { const g = new THREE.Group(); ({ shell: gunmetal, mask: iron, pail, can, bowl, goblet }[th.dish || th.emblem] || crystal)(g, th, env, plate); return g; }

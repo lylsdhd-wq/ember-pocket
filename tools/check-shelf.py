@@ -11,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKS = {"snake": "食蛇者", "ryu": "龙如", "ds": "搁浅", "va": "酒保", "lucy": "Lucy"}
+PACKS = {"snake": "食蛇者", "ryu": "龙如", "ds": "搁浅", "va": "酒保", "lucy": "Lucy", "village": "八尺夫人"}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -37,6 +37,7 @@ def check(browser, origin):
     def response(r):
         if r.status >= 400:
             errors.append(f"{r.status} {r.url}")
+            print(errors[-1], flush=True)
         if r.url.split("?", 1)[0].endswith(".woff2"):
             font_paths.add(r.url.split("?", 1)[0].removeprefix(origin))
 
@@ -52,7 +53,11 @@ def check(browser, origin):
           && document.querySelector('#stage canvas.on') && !document.querySelector('#app').inert""", arg=theme)
         assert page.evaluate("!ember.renderer.getContext().isContextLost() && ember.mode === 'pack'")
         assert page.evaluate("document.documentElement.dataset.theme") == theme
-        expected = {"Gothic", "Title", "Num", "Code"}
+        # 横盒使用已印好的纹理，单独冷启动时无需加载印刷字体。
+        expected = set() if theme == "village" else {"Gothic", "Title", "Num", "Code"}
+        if theme == "village":
+            assert page.evaluate("!!ember.crate && ember.cigs.length === 20")
+            assert page.get_by_role("button", name="音量", exact=True).count() == 1
         if theme == "snake":
             expected.add("Slab")
         loaded = page.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family)")
@@ -68,6 +73,13 @@ def check(browser, origin):
           .some(a => a.playState === 'finished') && document.querySelectorAll('.slot.absent').length === absent""",
                                arg=absent)
         assert page.locator(".slot").count() == len(PACKS)
+        assert page.locator(".slot.flat").count() == 1
+        assert page.locator(".slot.flat").evaluate("""s => {
+          const p = s.querySelector('.pack').getBoundingClientRect(), r = s.getBoundingClientRect();
+          const previous = s.previousElementSibling.getBoundingClientRect();
+          return Math.abs(p.width / p.height - 12.4 / 6.6) < .01
+            && Math.abs(p.left + p.right - r.left - r.right) < 1 && previous.bottom <= r.top + 1;
+        }""")
         assert page.locator(".slot img").count() == len(PACKS) * 3
         assert page.evaluate("""[...document.querySelectorAll('.slot img')].every(
           m => m.complete && m.naturalWidth && m.naturalHeight)""")
@@ -146,10 +158,14 @@ def check(browser, origin):
         shelf()
         select(theme)
         lighter()
-    lucy_seals()
+        if theme == "lucy":
+            lucy_seals()
+            page.reload(wait_until="domcontentloaded")
+            ready("lucy")
+            assert page.evaluate("ember.cfg.tape === 'deep'")
     page.reload(wait_until="domcontentloaded")
-    ready("lucy")
-    assert page.evaluate("ember.cfg.tape === 'deep'")
+    ready("village")
+    assert page.evaluate("ember.stage === 0 && ember.crate.film.root.visible")
     page.context.set_offline(True)
     page.wait_for_function("!navigator.onLine")
     shelf()
@@ -158,6 +174,9 @@ def check(browser, origin):
     select("lucy")
     assert page.evaluate("ember.cfg.tape === 'deep'")
     lighter()
+    shelf()
+    select("village")
+    assert page.evaluate("ember.stage === 0 && ember.crate.film.root.visible")
     page.context.set_offline(False)
     assert not errors, errors
 

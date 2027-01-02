@@ -16,7 +16,7 @@ const abs = (u) => new URL(u, location.href).href, jobs = new Map(), memory = ne
 const box = (async () => { try { return await globalThis.caches?.open(BOX); } catch { return null; } })();
 
 // 货架原图已随应用打包，字体可回退。独立预热的拟音不阻塞进场。
-const optional = /^(?:assets\/(?:foley\.wav|(?:shelf|shade|pack-[^/]+)\.webp)|.*\.woff2)$/;
+const optional = /^(?:assets\/(?:foley\.bin|(?:shelf|shade|pack-[^/]+)\.webp)|.*\.woff2)$/;
 function needed(n, id) {
   if (optional.test(n) || /^assets\/ds\/ash-[cdh]\.webp$/.test(n)) return false;
   if (!n.startsWith("assets/")) return true;

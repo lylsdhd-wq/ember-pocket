@@ -1,6 +1,8 @@
 // A flip-top windproof lighter in the same theme. 57 x 38 x 13 mm, five-barrel hinge, sixteen-hole chimney.
 import * as THREE from "three";
 import { ringOf, Mesher } from "./geo.js"; import { finish } from "./metal.js";
+import { buildRonson, palace } from "./ronson.js";
+import { light } from "./stage.js";
 import { loadStar, buildStar } from "./star.js";
 import { buildInsert } from "./insert.js"; import { lacquer, badge as cameo } from "./lady.js"; import { color, free, heights, gather } from "./tex.js";
 
@@ -36,7 +38,8 @@ function cased(lid) { // lid：盖子，还是机身。rows 从下往上；离�
 }
 
 // 每款使用自己的外壳纹理，机芯和钢材纹理共用。
-export async function loadLighter(U, th) {
+export async function loadLighter(U, th, renderer, painter) {
+  if (th.lighter === "ronson") return { ronson: await light(renderer, painter, U, "env-m", palace) };
   if (th.lighter === "star") return loadStar();
   const [map, [normal, orm], [steelN, steelO], high, pin, lady] = await gather([
     color("zip-c"), U.relief("zip-d"), U.relief("steel-d"),
@@ -75,13 +78,14 @@ function skinned(m, T) {
     .replace("void main() {", `uniform sampler2D uWear, uFall; float glaze(vec2 u){ return texture2D(clearcoatMap, u).r; }
 void main() {`)
     .replace("#include <map_fragment>", `
- vec3 tV = normalize(vViewPosition), tN = normalize(vNormal), tT = normalize(vTg), tB = cross(tN, tT); float nv = max(dot(tV, tN), .3), linen = 0.; vec4 wr = texture2D(uWear, vNormalMapUv);
- float en = glaze(vNormalMapUv); vec2 deep = -vec2(dot(tV, tT) / 10.2, dot(tV, tB) / 6.2) / nv * .034 * en; deep *= smoothstep(.35, .9, glaze(vNormalMapUv + deep));
+ vec3 tV = normalize(vViewPosition), tN = normalize(vNormal), tT = normalize(vTg), tB = cross(tN, tT); float nv = max(dot(tV, tN), .3), linen = 0.; vec4 wr = texture2D(uWear, vNormalMapUv), om = texture2D(clearcoatMap, vNormalMapUv); /* 珐琅、粗糙度在同一张图上，取一次 */
+ float en = om.r; vec2 deep = -vec2(dot(tV, tT) / 10.2, dot(tV, tB) / 6.2) / nv * .034 * en; deep *= smoothstep(.35, .9, glaze(vNormalMapUv + deep));
  float wall = wr.b; vec2 fall = (texture2D(uFall, vNormalMapUv).rg * 2. - 1.) * en;
  ` + THREE.ShaderChunk.map_fragment.replace("vMapUv", "vMapUv + deep * vec2(1., -1.)") + `
  diffuseColor.rgb = mix(diffuseColor.rgb, pow(max(diffuseColor.rgb, 0.), vec3(1. + .55 * (1. / nv - 1.))) * (1. - .55 * smoothstep(0., .5, wall)), en);`)
     .replace("#include <normal_fragment_maps>", THREE.ShaderChunk.normal_fragment_maps.replaceAll("vNormalMapUv", "vNormalMapUv + deep"))
-    .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(clearcoatNormal - (tT * fall.x + tB * fall.y) * .38);"); }; return m;
+    .replace("#include <clearcoat_normal_fragment_maps>", "#include <clearcoat_normal_fragment_maps>\n clearcoatNormal = normalize(clearcoatNormal - (tT * fall.x + tB * fall.y) * .38);")
+    .replace("#include <roughnessmap_fragment>", "float roughnessFactor = roughness * om.g;").replace("#include <lights_physical_fragment>", THREE.ShaderChunk.lights_physical_fragment.replace("texture2D( clearcoatMap, vClearcoatMapUv )", "om")); }; return m;
 }
 
 // 实心银：平面是粗拉丝，在这里现算，放多大都是细的；龙和倒角不拉（贴图第四格 gm 分得清哪块是平面）
@@ -91,7 +95,7 @@ function silver(m, T) {
 centroid varying vec3 vTg; uniform sampler2D uWear; uniform float uSheen;
 float fan(vec3 V, vec3 L, vec3 N, vec3 D, vec3 C, float j, float at, float ac){ vec3 h = normalize(V + L); float t = dot(h, D) / at, c = dot(h, C) / ac + j, n = max(dot(h, N), .05); return exp(-(t * t + c * c) / (n * n)); }`,
     shade: `
- vec4 wr = texture2D(uWear, vNormalMapUv); float gm = texture2D(roughnessMap, vRoughnessMapUv).r, sheen = 0.; vec3 gN = normalize(vNormal), gT = normalize(vTg), gB = cross(gN, gT);
+ vec4 wr = texture2D(uWear, vNormalMapUv); float gm = texelRoughness.r, sheen = 0.; vec3 gN = normalize(vNormal), gT = normalize(vTg), gB = cross(gN, gT);
  { float cav = smoothstep(.16, .95, wr.r) * (1. - .95 * smoothstep(.22, .42, dot(diffuseColor.rgb, vec3(.3, .59, .11)))), top = smoothstep(.10, .9, wr.g) * (1. - gm); diffuseColor.rgb *= 1. - .72 * cav; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .10, top * .7); roughnessFactor = clamp(roughnessFactor + .28 * cav - .06 * top, .1, 1.); }
  vec2 q = vNormalMapUv * vec2(${P.toFixed(3)}, ${SH.toFixed(3)}); float px = max(length(vec2(dFdx(q.y), dFdy(q.y))), 1e-5);
  if (gm > .01) { sheen = hair(q, px) * 1.15 + hair(q * vec2(.35, .32) + 3.7, px * .32) * .9 + max(mn(vec2(q.x * .8, q.y * 38.)) - .78, 0.) * 2.6; normal = normalize(normal + gB * sheen * .13 * gm); roughnessFactor = mix(roughnessFactor, .36, gm); diffuseColor.rgb *= 1. + sheen * .20 * gm; }`,
@@ -101,6 +105,7 @@ float fan(vec3 V, vec3 L, vec3 N, vec3 D, vec3 C, float j, float at, float ac){ 
 }
 
 export function buildLighter(T, env) { // env：金属专用的灯
+  if (T.ronson) return buildRonson(T.ronson.texture, T.ronson);
   if (T.star) return buildStar(T, env);
   const group = new THREE.Group(), inner = new THREE.Group(); inner.position.y = -LH / 2; group.add(inner);
   const skin = T.lady ? lacquer(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatRoughness: T.lady.gloss ?? 0.07, envMap: env, envMapIntensity: 0.62 }), T, { w: P, h: SH, ...T.lady }) : T.plain ? silver(new THREE.MeshPhysicalMaterial({ map: T.map, normalMap: T.normal, roughness: 1, metalness: 1, roughnessMap: T.orm, envMap: env, envMapIntensity: 0.62 }), T) : skinned(new THREE.MeshPhysicalMaterial({ anisotropy: 0.32, map: T.map, normalMap: T.normal, normalScale: new THREE.Vector2(1.0, 1.0), roughness: 1, metalness: 1, roughnessMap: T.orm, clearcoat: 1, clearcoatMap: T.orm, clearcoatRoughness: 0.03, envMap: env, envMapIntensity: 0.62 }), T), brushed = { normalMap: T.steelN, normalScale: new THREE.Vector2(0.07, 0.07), roughnessMap: T.steelO, metalness: 1, envMap: env, envMapIntensity: 0.62 }, steel = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xe6eaf0, roughness: 0.95, anisotropy: 0.55, anisotropyRotation: Math.PI / 2 }), { key: "steel", cm: [4.8, 4.8], hair: 0.05 }), dull = finish(new THREE.MeshPhysicalMaterial({ ...brushed, color: 0xb9c0ca, roughness: 1.3, anisotropy: 0.4, anisotropyRotation: Math.PI / 2 }), { key: "dull", cm: [4.8, 4.8], hair: 0.06, to: 1 }), soot = new THREE.MeshStandardMaterial({ color: 0x2b2522, roughness: 1 });
@@ -117,14 +122,14 @@ export function buildLighter(T, env) { // env：金属专用的灯
   for (let i = 0; i < 5; i++) { const h = add(new THREE.LatheGeometry([[0, -0.094], [0.068, -0.094], [0.084, -0.078], [0.084, 0.078], [0.068, 0.094], [0, 0.094]].map(([x, y]) => new THREE.Vector2(x, y)), 28), steel, i % 2 ? lid : inner, i % 2 ? 0 : -LW / 2 - 0.02, i % 2 ? 0 : SPLIT + 0.01, (i - 2) * 0.2); h.rotation.x = Math.PI / 2; }
   // insert
   add(shell([[1.4, 0, 0], [SPLIT + 0.1, 0, 0], [SPLIT + 0.13, 0.04, 0.8]], { inset: 0.1, capTop: true }), steel);
-  const y0 = SPLIT + 0.13, { wheel, cam } = buildInsert(inner, y0, { steel, env });
+  const y0 = SPLIT + 0.13, { wheel, cam, group: works } = buildInsert(inner, y0, { steel, env });
   if (T.lady) inner.add(cameo({ mark: T.mark, markN: T.markN, markO: T.markO, outline: T.lady.outline }, env, LW, LH, LD)); // 徽章固定在机身上，盖子开了它不动
   if (T.high) { add(raised(T.high, 0.12, SPLIT, 1), skin); add(raised(T.high, SPLIT + 0.02, LH - 0.2, -1), skin, lidIn); }
   // 别在背面的小徽章：一小块有厚度的圆银牌
   if (T.pin) { const [x, y, r, t] = T.pinAt, pin = new THREE.Group(), silverOf = (o) => finish(new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.2, envMap: env, envMapIntensity: 0.62, ...o }), { key: "pin" + (o.map ? 1 : 0), from: 0.86, to: 1.6 }); pin.position.set(x, LH - y, -LD / 2); pin.rotation.y = Math.PI; inner.add(pin); add(new THREE.CircleGeometry(r - 0.012, 72), silverOf({ map: T.pin, normalMap: T.pinN, roughness: 1, roughnessMap: T.pinO }), pin, 0, 0, t); add(new THREE.LatheGeometry([[r, -0.01], [r, t - 0.014], [r - 0.004, t - 0.004], [r - 0.013, t]].map(([a, b]) => new THREE.Vector2(a, b)), 72), silverOf({ color: 0xf2f1ee }), pin).rotation.x = Math.PI / 2; }
   const own = new Map(); group.traverse((o) => { if (o.material?.envMap) own.set(o.material, o.material.envMapIntensity); });
   let lidAt = 0, lidGo = 0, lidV = 0;
-  const turn = () => { if (dark) { const k = Math.min(1, lidAt / 0.22); dark.visible = lidAt < 0.03; rim.color.set(0xe6eaf0).multiplyScalar(0.02 + 0.98 * k * k); } lid.rotation.z = lidAt * 2.2; cam(Math.min(1, Math.max(0, lidAt * 1.6 - 0.25))); }; turn();
+  const turn = () => { works.visible = lidAt > 0; /* 盖严了机芯一点都看不见：盖缝往里 0.1 厘米就是机芯的外壁，挡着 */ if (dark) { const k = Math.min(1, lidAt / 0.22); dark.visible = lidAt < 0.03; rim.color.set(0xe6eaf0).multiplyScalar(0.02 + 0.98 * k * k); } lid.rotation.z = lidAt * 2.2; cam(Math.min(1, Math.max(0, lidAt * 1.6 - 0.25))); }; turn();
   const me = {
     hit: null, // 盖子真正撞上的那一下：(开还是合, 多快)
     group, body, lidOut, wheel, parts: [body, lidOut, wheel], get open() { return lidGo > 0.5; }, get gap() { return lidAt; },
@@ -140,17 +145,18 @@ export function buildLighter(T, env) { // env：金属专用的灯
 // 火苗：照着真 Zippo 的特写做的。边是利的；棉芯上头一段几乎透明，上沿拱起来，再往上由棕橙到黄到白；外面包一圈细橙边，根上两侧一线蓝
 export function buildFlame() {
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uT: { value: 0 }, uOn: { value: 0 }, uLean: { value: 0 }, uPull: { value: 0 } },
-    vertexShader: "varying vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 v; uniform float uT, uOn, uLean, uPull;
+    /* 阵风、火苗多高这些整张都一样，在顶点那边算一次，不用每个像素算 */ vertexShader: `varying vec2 v; flat varying vec4 air; uniform float uT, uOn;
 float h(float n){ return fract(sin(n * 127.1) * 43758.5453); } float n1(float x){ float i = floor(x), f = x - i; f = f * f * (3. - 2. * f); return mix(h(i), h(i + 1.), f) - .5; }
+void main(){ v = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); float t = uT, on = clamp(uOn, 0., 1.3), gust = n1(t * .9) + .5 * n1(t * 2.3 + 7.); air = vec4(.070 * gust + .022 * sin(t * 3.7), .35 + (2.75 + .34 * n1(t * 3.1 + 3.) + .16 * n1(t * 8.3) + .22 * gust) * on, n1(t * 2.) * 3., .05 * n1(t * 4. + 11.)); }`,
+    fragmentShader: `varying vec2 v; flat varying vec4 air; uniform float uT, uOn, uLean;
 void main(){ // 单位厘米，y = 0 在棉芯里，防风墙的口沿大约在 .84
  float x = v.x, y = v.y, t = uT, on = clamp(uOn, 0., 1.3);
- float gust = n1(t * .9) + .5 * n1(t * 2.3 + 7.), H = .35 + (2.75 + .34 * n1(t * 3.1 + 3.) + .16 * n1(t * 8.3) + .22 * gust) * on; float q = (y - .30) / max(H - .30, .05), up = max(y - .7, 0.);
- x -= up * up * (.070 * gust + .022 * sin(t * 3.7)) + up * (.042 * sin(y * 2.6 - t * 9.) + .030 * sin(y * 4.9 - t * 15.7 + 1.)) * smoothstep(0., 1.6, up) + uLean * up * up * .30; // 越往上晃得越多，晃动是一节一节往上走的
- float puff = 1. + .085 * sin(y * 4.2 - t * 19. + n1(t * 2.) * 3.) * smoothstep(.15, .7, q); // 火苗一鼓一鼓
+ float H = air.y; float q = (y - .30) / max(H - .30, .05), up = max(y - .7, 0.);
+ x -= up * up * air.x + up * (.042 * sin(y * 2.6 - t * 9.) + .030 * sin(y * 4.9 - t * 15.7 + 1.)) * smoothstep(0., 1.6, up) + uLean * up * up * .30; // 越往上晃得越多，晃动是一节一节往上走的
+ float puff = 1. + .085 * sin(y * 4.2 - t * 19. + air.z) * smoothstep(.15, .7, q); // 火苗一鼓一鼓
  float w = (.50 * pow(clamp(1. - q, 0., 1.), .78) + .13 * exp(-max(q, 0.) * 8.)) * puff * smoothstep(-.06, .10, q) * mix(.55, 1., min(on, 1.)), e = abs(x) - w, soft = max(fwidth(x), .006);
  float body = smoothstep(soft + .016, -soft - .016, e) * step(q, 1.) * smoothstep(-.02, .06, q), d = clamp(abs(x) / max(w, .02), 0., 1.);
- float arch = 1.02 + .30 * (1. - d * d) + .05 * n1(t * 4. + 11.), soot = (y - arch) / .62; // 0：刚开始发亮，1：全白
+ float arch = 1.02 + .30 * (1. - d * d) + air.w, soot = (y - arch) / .62; // 0：刚开始发亮，1：全白
  vec3 hot = mix(vec3(.16, .045, .012), vec3(1.05, .33, .055), smoothstep(-.42, .10, soot)); hot = mix(hot, vec3(1.95, 1.12, .16), smoothstep(.05, .50, soot)); hot = mix(hot, vec3(2.7, 2.08, .72), smoothstep(.40, 1.05, soot));
  float rim = smoothstep(-.085, -.004, e), tip = smoothstep(.80, 1., q); hot = mix(hot, vec3(1.35, .50, .05) * mix(.5, 1., smoothstep(-.1, .6, soot)), clamp(rim * .85 + tip * .7, 0., 1.)); // 外圈和尖上凉一点，偏橙
  float solid = mix(.10, .94, smoothstep(-.35, .55, soot)); vec3 c = hot * body * mix(.30, 1., smoothstep(-.5, .25, soot));

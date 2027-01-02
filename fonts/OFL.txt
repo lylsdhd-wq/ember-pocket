@@ -39,6 +39,19 @@ Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/Oswald
 tools/va/vt.ttf — VT323 Regular
 Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
 
+tools/village/src/fonts/garamond.woff2 — EB Garamond Regular
+Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)
+
+tools/village/src/fonts/gothic.woff2 — BIZ UDPGothic Regular
+Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-gothic)
+
+tools/village/src/fonts/sans.ttf — Liberation Sans Regular
+Digitized data copyright (c) 2010 Google Corporation.
+Copyright (c) 2012 Red Hat, Inc.
+
+tools/village/src/fonts/serif.woff2 — Cormorant Garamond Light Regular
+Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant)
+
 -----------------------------------------------------------
 SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 -----------------------------------------------------------
