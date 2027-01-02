@@ -521,5 +521,30 @@ assert(app.cigs.every(c => !c.gone),"新的一包是满的");
 assert.deepEqual(pages(),{strip:"in",note:"in",crest:"in"},"新的一包里三张纸都在");
 assert(box.sheets.every(o => o.visible && o.parent),"两张纸一开盖就看得见");
 
+// 横盒和竖盒复用同一批网格。不能只查库存，图层被纸页遮住时库存依然是满的。
+async function switchPack(id) {
+  const switching = app.change(id);
+  for (let i = 0; app.acting && i < 20000; i++) {
+    if (i % 20 === 0) await frame();
+    await setImmediate();
+  }
+  await switching;
+  await settle();
+  assert.equal(app.theme, id);
+}
+for (const id of ["va", "ds", "snake", "ryu", "lucy"]) {
+  if (app.theme !== "village") await switchPack("village");
+  assert(app.cigs.some(c => c.veiled && c.layers.mask === 0), "横盒中的纸页应遮住烟支");
+  await switchPack(id);
+  for (const stage of [1, 2, 3]) {
+    await step();
+    if (stage === 2) await settle(); // 弹簧盖仍在运动，等它掀开后才能撕锡纸。
+    assert.equal(app.stage, stage);
+  }
+  await settle();
+  assert.equal(app.cigs.filter(c => c.visible && !c.gone && c.layers.test(app.cam.layers)).length, 20, id + " 开盒后应能看到全部烟支");
+  for (const c of app.cigs) c.traverse(o => assert(o.layers.test(app.cam.layers), id + " 烟支子网格仍被隐藏"));
+}
+
 mock.reset();
 console.log("场景回归通过，15 Hz 点烟", lighting, "ms");
